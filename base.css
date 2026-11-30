@@ -1,0 +1,97 @@
+:root {
+    --bg-main: #0b0f19;
+    --bg-surface: #0f172a;
+    --bg-card: #111827;
+    --border-subtle: #1f2937;
+    --accent-cyan: #38bdf8;
+}
+
+body {
+    font-family: 'Inter', sans-serif;
+    background-color: var(--bg-main);
+    color: #e2e8f0;
+    margin: 0;
+    overflow-x: hidden;
+}
+
+.mono {
+    font-family: 'JetBrains Mono', monospace;
+}
+
+/* Transición suave para el Sidebar colapsable */
+#sidebar {
+    width: 280px;
+    transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1), transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+    flex-shrink: 0;
+}
+
+#sidebar.collapsed {
+    width: 0px;
+    overflow: hidden;
+    border-right-width: 0px;
+    opacity: 0;
+}
+
+/* En móvil, comportamiento tipo drawer superpuesto */
+@media (max-width: 768px) {
+    #sidebar {
+        position: fixed;
+        top: 56px;
+        bottom: 0;
+        left: 0;
+        z-index: 40;
+        width: 280px;
+        transform: translateX(0);
+    }
+    #sidebar.collapsed {
+        width: 280px;
+        transform: translateX(-100%);
+        opacity: 1;
+    }
+}
+
+/* Animación fiable de acordeones sin recorte ni bordes residuales */
+.accordion-content {
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: max-height 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+}
+.accordion-content.open {
+    max-height: 1200px;
+    opacity: 1;
+}
+.accordion-inner {
+    overflow: hidden;
+}
+
+/* Rotación suave de flechas */
+.chevron {
+    transition: transform 0.22s ease;
+}
+.chevron.rotated {
+    transform: rotate(180deg);
+}
+
+/* Fondo técnico para modal de grafo */
+#graph-canvas {
+    background-color: #090d16;
+    background-image: radial-gradient(#1e293b 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+/* Scrollbar personalizada */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: #0b0f19;
+}
+::-webkit-scrollbar-thumb {
+    background: #1f2937;
+    border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #374151;
+}

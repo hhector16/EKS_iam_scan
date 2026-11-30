@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EKS Blast Radius | Security Analyzer</title>
+    <!-- Tailwind CSS para utilidades de layout y diseño SOC -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Cytoscape.js y Dagre para la previsualización del Grafo de Ataque desde cada contenedor -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cytoscape-dagre@2.5.0/cytoscape-dagre.min.js"></script>
+    <!-- Tipografía técnica -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="base.css">
+</head>
+<body class="flex flex-col h-screen select-none sm:select-auto">
+
+    <!-- =====================================================================
+         1. BARRA SUPERIOR DECORATIVA (TOPBAR)
+         ===================================================================== -->
+    <header class="h-14 bg-[#0f172a] border-b border-[#1f2937] px-4 flex items-center justify-between z-50 shrink-0 shadow-sm">
+        <div class="flex items-center gap-3">
+            <!-- Botón Hamburguesa para colapsar/expandir Sidebar -->
+            <button id="toggle-sidebar-btn" onclick="toggleSidebar()" title="Mostrar/Ocultar panel lateral"
+                class="p-2 rounded-lg text-slate-400 hover:text-[#38bdf8] hover:bg-slate-800/80 border border-transparent hover:border-slate-700/70 transition focus:outline-none">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
+
+            <!-- Logo y Título -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-sky-500/10 border border-sky-400/30 flex items-center justify-center text-[#38bdf8] shadow-inner">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+                    </svg>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span class="font-bold text-sm sm:text-base tracking-tight text-white">EKS Blast Radius</span>
+                    <span class="hidden sm:inline text-slate-600">|</span>
+                    <span class="hidden sm:inline text-xs font-medium text-[#38bdf8] tracking-wide">Security Analyzer</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Indicadores Decorativos de Estado y Clúster Activo -->
+        <div class="flex items-center gap-3">
+            <div class="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-[#111827] border border-[#1f2937] text-xs">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-slate-400">Cluster:</span>
+                <span class="mono text-slate-200 font-medium">eks-prod-eu-west-1</span>
+            </div>
+
+            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/20 text-[11px] font-medium text-[#38bdf8]">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                </svg>
+                <span class="hidden sm:inline">Motor Go Activo</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- =====================================================================
+         CUERPO PRINCIPAL: SIDEBAR IZQUIERDO + LISTA CENTRAL DE CONTENEDORES
+         ===================================================================== -->
+    <div class="flex flex-1 overflow-hidden relative">
+
+        <!-- =================================================================
+             2. BARRA LATERAL IZQUIERDA DESPLEGABLE (SIDEBAR)
+             ================================================================= -->
+        <aside id="sidebar" class="bg-[#0f172a] border-r border-[#1f2937] flex flex-col justify-between h-full">
+            <div class="p-4 overflow-y-auto flex-1 space-y-4">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Filtros de Contexto</span>
+                    <button id="clear-filters-btn" onclick="clearAllFilters()" class="text-[11px] text-[#38bdf8] hover:underline hidden">
+                        Limpiar filtros
+                    </button>
+                </div>
+
+                <!-- Menú Desplegable con los 4 Labels exactos -->
+                <nav class="space-y-2" aria-label="Categorías de análisis">
+
+                    <!-- 1. VULNERABILITIES -->
+                    <div class="rounded-xl bg-[#111827]/90 border border-[#1f2937] overflow-hidden">
+                        <button onclick="toggleNavSection('nav-vuln')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-800/50 transition">
+                            <div class="flex items-center gap-2.5">
+                                <svg class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                                </svg>
+                                <span class="text-xs font-semibold text-slate-200">Vulnerabilities</span>
+                            </div>
+                            <svg id="icon-nav-vuln" class="chevron rotated w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+                        <div id="nav-vuln" class="accordion-content open">
+                            <div class="accordion-inner">
+                                <div class="px-3 pb-3 pt-2 space-y-1.5 border-t border-[#1f2937]/60">
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="CRITICAL" data-category="severity" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            <span class="w-2 h-2 rounded-full bg-[#ef4444]"></span> Critical
+                                        </span>
+                                        <span class="mono text-[10px] text-slate-500">2</span>
+                                    </label>
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="HIGH" data-category="severity" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            <span class="w-2 h-2 rounded-full bg-[#f59e0b]"></span> High
+                                        </span>
+                                        <span class="mono text-[10px] text-slate-500">1</span>
+                                    </label>
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="LOW" data-category="severity" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            <span class="w-2 h-2 rounded-full bg-[#10b981]"></span> Low / Mitigated
+                                        </span>
+                                        <span class="mono text-[10px] text-slate-500">1</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. WEAKNESSES -->
+                    <div class="rounded-xl bg-[#111827]/90 border border-[#1f2937] overflow-hidden">
+                        <button onclick="toggleNavSection('nav-weak')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-800/50 transition">
+                            <div class="flex items-center gap-2.5">
+                                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+                                </svg>
+                                <span class="text-xs font-semibold text-slate-200">Weaknesses</span>
+                            </div>
+                            <svg id="icon-nav-weak" class="chevron rotated w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+                        <div id="nav-weak" class="accordion-content open">
+                            <div class="accordion-inner">
+                                <div class="px-3 pb-3 pt-2 space-y-1.5 border-t border-[#1f2937]/60">
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="CWE-78" data-category="cwe" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            <span class="mono text-[11px]">CWE-78</span> (OS Command)
+                                        </span>
+                                    </label>
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="CWE-22" data-category="cwe" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            <span class="mono text-[11px]">CWE-22</span> (Path Traversal)
+                                        </span>
+                                    </label>
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="CWE-918" data-category="cwe" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            <span class="mono text-[11px]">CWE-918</span> (SSRF Metadata)
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. USAGE -->
+                    <div class="rounded-xl bg-[#111827]/90 border border-[#1f2937] overflow-hidden">
+                        <button onclick="toggleNavSection('nav-usage')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-800/50 transition">
+                            <div class="flex items-center gap-2.5">
+                                <svg class="w-4 h-4 text-[#38bdf8]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+                                </svg>
+                                <span class="text-xs font-semibold text-slate-200">Usage</span>
+                            </div>
+                            <svg id="icon-nav-usage" class="chevron rotated w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+                        <div id="nav-usage" class="accordion-content open">
+                            <div class="accordion-inner">
+                                <div class="px-3 pb-3 pt-2 space-y-1.5 border-t border-[#1f2937]/60">
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="IRSA" data-category="usage" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            IRSA (OIDC Role)
+                                        </span>
+                                    </label>
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="Pod Identity" data-category="usage" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            EKS Pod Identity
+                                        </span>
+                                    </label>
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="IMDS" data-category="usage" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            EC2 IMDS (Node Role)
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. CONFIGURATION -->
+                    <div class="rounded-xl bg-[#111827]/90 border border-[#1f2937] overflow-hidden">
+                        <button onclick="toggleNavSection('nav-config')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-800/50 transition">
+                            <div class="flex items-center gap-2.5">
+                                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+                                </svg>
+                                <span class="text-xs font-semibold text-slate-200">Configuration</span>
+                            </div>
+                            <svg id="icon-nav-config" class="chevron rotated w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+                        <div id="nav-config" class="accordion-content open">
+                            <div class="accordion-inner">
+                                <div class="px-3 pb-3 pt-2 space-y-1.5 border-t border-[#1f2937]/60">
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="No-NetPol" data-category="config" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            Sin NetworkPolicy Egress
+                                        </span>
+                                    </label>
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="RBAC-Overprivileged" data-category="config" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            RBAC / Token Montado
+                                        </span>
+                                    </label>
+                                    <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/60 cursor-pointer text-xs text-slate-300">
+                                        <span class="flex items-center gap-2">
+                                            <input type="checkbox" value="Hardened" data-category="config" onchange="applyFilters()" class="filter-cb rounded border-slate-600 bg-slate-800 text-sky-400 focus:ring-0">
+                                            Hardened / Aislado
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </nav>
+            </div>
+
+            <!-- Pie del Sidebar -->
+            <div class="p-3.5 border-t border-[#1f2937] bg-[#0b0f19]/50 text-[11px] text-slate-500 flex items-center justify-between">
+                <span>Trivy + AWS IAM Correlator</span>
+                <span class="mono text-slate-400">v1.0</span>
+            </div>
+        </aside>
+
+        <!-- =================================================================
+             3. PARTE CENTRAL: LISTA DE CONTENEDORES CON ACORDEÓN POR CADA UNO
+             ================================================================= -->
+        <main class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+            <div class="max-w-5xl mx-auto space-y-6">
+
+                <!-- Cabecera de Resumen y Buscador -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#1f2937]">
+                    <div>
+                        <h1 class="text-lg sm:text-xl font-bold text-white tracking-tight">Inventario de Contenedores &amp; Blast Radius</h1>
+                        <p class="text-xs text-slate-400 mt-0.5">Haz clic en cualquier contenedor para desplegar el análisis de alcanzabilidad K8s &rarr; AWS IAM.</p>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1 sm:w-64">
+                            <svg class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                            <input id="search-input" type="text" oninput="applyFilters()" placeholder="Buscar pod, namespace, CVE..."
+                                class="w-full pl-9 pr-3 py-1.5 bg-[#111827] border border-[#1f2937] focus:border-[#38bdf8] rounded-lg text-xs text-slate-200 placeholder-slate-500 focus:outline-none transition">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tarjetas KPI rápidas -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-3.5">
+                        <div class="text-[11px] text-slate-400 font-medium">Pods Analizados</div>
+                        <div class="text-xl font-bold text-white mt-1 mono" id="kpi-total">4</div>
+                    </div>
+                    <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-3.5">
+                        <div class="text-[11px] text-slate-400 font-medium">Blast Radius Crítico</div>
+                        <div class="text-xl font-bold text-[#ef4444] mt-1 mono" id="kpi-critical">2</div>
+                    </div>
+                    <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-3.5">
+                        <div class="text-[11px] text-slate-400 font-medium">Riesgo Alto (IAM)</div>
+                        <div class="text-xl font-bold text-[#f59e0b] mt-1 mono" id="kpi-high">1</div>
+                    </div>
+                    <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-3.5">
+                        <div class="text-[11px] text-slate-400 font-medium">Falsos Positivos Mitigados</div>
+                        <div class="text-xl font-bold text-[#10b981] mt-1 mono" id="kpi-low">1</div>
+                    </div>
+                </div>
+
+                <!-- Lista de Contenedores (Renderizada dinámicamente por JS) -->
+                <div id="containers-list" class="space-y-3">
+                    <!-- Los contenedores con sus desplegables internos se inyectan aquí -->
+                </div>
+
+                <!-- Mensaje cuando no hay resultados de filtro -->
+                <div id="empty-state" class="hidden text-center py-12 bg-[#111827] border border-[#1f2937] rounded-xl">
+                    <p class="text-sm font-medium text-slate-300">Ningún contenedor coincide con los filtros activos.</p>
+                    <button onclick="clearAllFilters()" class="mt-2 text-xs text-[#38bdf8] hover:underline">Restablecer filtros</button>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- =====================================================================
+         MODAL DE PREVISUALIZACIÓN DE GRAFO DE ATAQUE (CYTOSCAPE.JS)
+         ===================================================================== -->
+    <div id="graph-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-[#0f172a] border border-[#1f2937] rounded-2xl max-w-4xl w-full h-[80vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-[#1f2937] flex items-center justify-between bg-[#111827]">
+                <div class="flex items-center gap-3">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#38bdf8]"></span>
+                    <div>
+                        <h3 id="modal-graph-title" class="text-sm font-bold text-white">Ruta de Alcanzabilidad (Attack Graph)</h3>
+                        <p id="modal-graph-subtitle" class="text-xs text-slate-400 mono">CVE &rarr; Pod &rarr; IAM Role &rarr; AWS Resource</p>
+                    </div>
+                </div>
+                <button onclick="closeGraphModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div id="graph-canvas" class="flex-1 w-full relative"></div>
+            <div class="px-5 py-3 border-t border-[#1f2937] bg-[#111827] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                <span>Arrastra los nodos o usa la rueda del ratón para hacer zoom.</span>
+                <button onclick="closeGraphModal()" class="px-4 py-1.5 rounded-lg bg-[#38bdf8] text-slate-950 font-semibold hover:bg-sky-300 transition">
+                    Cerrar Vista de Grafo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         LÓGICA VANILLA JS (DATOS, FILTROS, ACORDEONES Y GRAFO)
+         ===================================================================== -->
+    <script>
+        // Dataset de contenedores/pods de ejemplo en EKS
+        const containersData = [
+            {
+                id: "pod-1",
+                name: "payment-api-789f",
+                image: "123456789012.dkr.ecr.eu-west-1.amazonaws.com/payment-api:v2.4.1",
+                namespace: "payments-prod",
+                status: "Running",
+                severity: "CRITICAL",
+                score: "9.8",
+                summary: "RCE crítico con rol IRSA con permisos s3:* sobre bucket financiero",
+                cves: [
+                    { id: "CVE-2024-21626", cvss: "9.8", pkg: "runc / container-runtime", desc: "Ejecución remota de código / escape de contenedor" },
+                    { id: "CVE-2023-45853", cvss: "7.5", pkg: "zlib 1.2.13", desc: "Desbordamiento de búfer en procesamiento de cabeceras" }
+                ],
+                cwes: ["CWE-78"],
+                usageType: "IRSA",
+                awsIdentity: {
+                    mechanism: "IRSA (IAM Roles for Service Accounts)",
+                    serviceAccount: "sa-payment-irsa",
+                    iamRole: "arn:aws:iam::123456789012:role/PaymentS3AdminRole",
+                    permissions: ["s3:GetObject", "s3:PutObject", "s3:DeleteBucket"],
+                    targetAsset: "arn:aws:s3:::finanzas-clientes-prod"
+                },
+                configTags: ["No-NetPol", "RBAC-Overprivileged"],
+                configuration: {
+                    networkPolicy: "Ninguna (Egress abierto hacia Internet y servicios AWS)",
+                    rbac: "ServiceAccount token montado automáticamente (/var/run/secrets/...)",
+                    securityContext: "runAsUser: 0 (root), readOnlyRootFilesystem: false"
+                },
+                graph: {
+                    nodes: [
+                        { data: { id: "n1", label: "CVE-2024-21626\n(CWE-78)", type: "vuln" } },
+                        { data: { id: "n2", label: "Pod:\npayment-api-789f", type: "pod" } },
+                        { data: { id: "n3", label: "IRSA:\nsa-payment-irsa", type: "k8s" } },
+                        { data: { id: "n4", label: "IAM Role:\nPaymentS3AdminRole", type: "iam" } },
+                        { data: { id: "n5", label: "S3 Bucket:\nfinanzas-clientes-prod", type: "target" } }
+                    ],
+                    edges: [
+                        { data: { source: "n1", target: "n2", label: "RCE" } },
+                        { data: { source: "n2", target: "n3", label: "OIDC Token" } },
+                        { data: { source: "n3", target: "n4", label: "AssumeRole" } },
+                        { data: { source: "n4", target: "n5", label: "s3:*" } }
+                    ]
+                }
+            },
+            {
+                id: "pod-2",
+                name: "auth-service-42b1",
+                image: "123456789012.dkr.ecr.eu-west-1.amazonaws.com/auth-service:v1.9.0",
+                namespace: "core-identity",
+                status: "Running",
+                severity: "CRITICAL",
+                score: "9.4",
+                summary: "Path Traversal permite consultar EKS Pod Identity Agent y escalar a RDS",
+                cves: [
+                    { id: "CVE-2023-44487", cvss: "8.6", pkg: "golang.org/x/net", desc: "Lectura arbitraria / SSRF local contra endpoint de credenciales" }
+                ],
+                cwes: ["CWE-22"],
+                usageType: "Pod Identity",
+                awsIdentity: {
+                    mechanism: "EKS Pod Identity Agent (169.254.170.23)",
+                    serviceAccount: "sa-auth-identity",
+                    iamRole: "arn:aws:iam::123456789012:role/AuthRDSFullAccess",
+                    permissions: ["rds:*", "rds-db:connect"],
+                    targetAsset: "arn:aws:rds:eu-west-1:123456789012:db:prod-users-db"
+                },
+                configTags: ["No-NetPol"],
+                configuration: {
+                    networkPolicy: "Sin aislamiento hacia el link-local del agente Pod Identity",
+                    rbac: "Permisos de lectura sobre ConfigMaps del namespace",
+                    securityContext: "runAsNonRoot: true, allowPrivilegeEscalation: false"
+                },
+                graph: {
+                    nodes: [
+                        { data: { id: "n1", label: "CVE-2023-44487\n(CWE-22)", type: "vuln" } },
+                        { data: { id: "n2", label: "Pod:\nauth-service-42b1", type: "pod" } },
+                        { data: { id: "n3", label: "Pod Identity:\n169.254.170.23", type: "k8s" } },
+                        { data: { id: "n4", label: "IAM Role:\nAuthRDSFullAccess", type: "iam" } },
+                        { data: { id: "n5", label: "Amazon RDS:\nprod-users-db", type: "target" } }
+                    ],
+                    edges: [
+                        { data: { source: "n1", target: "n2", label: "Path Traversal" } },
+                        { data: { source: "n2", target: "n3", label: "HTTP GET Token" } },
+                        { data: { source: "n3", target: "n4", label: "AssumeRole" } },
+                        { data: { source: "n4", target: "n5", label: "rds:*" } }
+                    ]
+                }
+            },
+            {
+                id: "pod-3",
+                name: "legacy-worker-99c0",
+                image: "123456789012.dkr.ecr.eu-west-1.amazonaws.com/legacy-worker:v0.8.4",
+                namespace: "batch-jobs",
+                status: "Running",
+                severity: "HIGH",
+                score: "8.2",
+                summary: "Acceso directo a EC2 IMDSv1 exponiendo el Node Instance Profile (Cloud-to-Cluster)",
+                cves: [
+                    { id: "CVE-2023-38545", cvss: "8.1", pkg: "curl / libcurl", desc: "SSRF / redirección hacia servicio de metadatos de instancia" }
+                ],
+                cwes: ["CWE-918"],
+                usageType: "IMDS",
+                awsIdentity: {
+                    mechanism: "EC2 Instance Metadata Service (169.254.169.254)",
+                    serviceAccount: "default",
+                    iamRole: "arn:aws:iam::123456789012:role/EKS-WorkerNode-Role",
+                    permissions: ["eks:DescribeCluster", "ec2:DescribeInstances", "iam:PassRole"],
+                    targetAsset: "EKS Control Plane (Vector Cloud-to-Cluster)"
+                },
+                configTags: ["No-NetPol", "RBAC-Overprivileged"],
+                configuration: {
+                    networkPolicy: "Ninguna (Permite tráfico directo a 169.254.169.254:80)",
+                    rbac: "Usa ServiceAccount default sin restricciones",
+                    securityContext: "hostNetwork: true, hopLimit: 2 en instancia EC2"
+                },
+                graph: {
+                    nodes: [
+                        { data: { id: "n1", label: "CVE-2023-38545\n(CWE-918)", type: "vuln" } },
+                        { data: { id: "n2", label: "Pod:\nlegacy-worker-99c0", type: "pod" } },
+                        { data: { id: "n3", label: "EC2 IMDSv1:\n169.254.169.254", type: "k8s" } },
+                        { data: { id: "n4", label: "Node Role:\nEKS-WorkerNode-Role", type: "iam" } },
+                        { data: { id: "n5", label: "EKS Control Plane\n(Cloud-to-Cluster)", type: "target" } }
+                    ],
+                    edges: [
+                        { data: { source: "n1", target: "n2", label: "SSRF" } },
+                        { data: { source: "n2", target: "n3", label: "Metadata Query" } },
+                        { data: { source: "n3", target: "n4", label: "Node Creds" } },
+                        { data: { source: "n4", target: "n5", label: "eks:* / PassRole" } }
+                    ]
+                }
+            },
+            {
+                id: "pod-4",
+                name: "frontend-proxy-11a4",
+                image: "123456789012.dkr.ecr.eu-west-1.amazonaws.com/frontend-proxy:v3.1.2",
+                namespace: "public-edge",
+                status: "Running",
+                severity: "LOW",
+                score: "2.1",
+                summary: "CVE presente en imagen pero mitigado: sin rol IAM y bloqueado por NetworkPolicy",
+                cves: [
+                    { id: "CVE-2024-21626", cvss: "9.8", pkg: "nginx-base-layer", desc: "Alerta estática sin explotabilidad real en contexto" }
+                ],
+                cwes: ["CWE-78"],
+                usageType: "IRSA",
+                awsIdentity: {
+                    mechanism: "Sin identidad AWS asociada (Aislado)",
+                    serviceAccount: "sa-frontend-isolated",
+                    iamRole: "Ninguno (No IAM Role attached)",
+                    permissions: ["Ningún permiso en AWS"],
+                    targetAsset: "Sin alcanzabilidad hacia activos Cloud"
+                },
+                configTags: ["Hardened"],
+                configuration: {
+                    networkPolicy: "Calico/VPC Deny-All Egress (Bloquea 169.254.169.254)",
+                    rbac: "automountServiceAccountToken: false",
+                    securityContext: "runAsNonRoot: true, readOnlyRootFilesystem: true"
+                },
+                graph: {
+                    nodes: [
+                        { data: { id: "n1", label: "CVE-2024-21626\n(Mitigado)", type: "vuln" } },
+                        { data: { id: "n2", label: "Pod:\nfrontend-proxy-11a4", type: "pod" } },
+                        { data: { id: "n3", label: "NetworkPolicy:\ndeny-all-egress", type: "safe" } }
+                    ],
+                    edges: [
+                        { data: { source: "n1", target: "n2", label: "Aislado" } },
+                        { data: { source: "n2", target: "n3", label: "BLOQUEADO" } }
+                    ]
+                }
+            }
+        ];
+
+        // =========================================================================
+        // 1. CONTROL DEL SIDEBAR Y MENÚ DESPLEGABLE IZQUIERDO
+        // =========================================================================
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.toggle('collapsed');
+        }
+
+        function toggleNavSection(sectionId) {
+            const section = document.getElementById(sectionId);
+            const icon = document.getElementById('icon-' + sectionId);
+            section.classList.toggle('open');
+            icon.classList.toggle('rotated');
+        }
+
+        // =========================================================================
+        // 2. RENDERIZADO DE CONTENEDORES Y ACORDEÓN INTERNO POR CADA UNO
+        // =========================================================================
+        function getSeverityBadge(severity, score) {
+            if (severity === 'CRITICAL') {
+                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-[#ef4444]/15 text-[#ef4444] border border-[#ef4444]/30 mono">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#ef4444]"></span>CRITICAL (${score})
+                </span>`;
+            }
+            if (severity === 'HIGH') {
+                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-[#f59e0b]/15 text-[#f59e0b] border border-[#f59e0b]/30 mono">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#f59e0b]"></span>HIGH (${score})
+                </span>`;
+            }
+            return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-[#10b981]/15 text-[#10b981] border border-[#10b981]/30 mono">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#10b981]"></span>LOW / MITIGATED (${score})
+            </span>`;
+        }
+
+        function renderContainers(list) {
+            const containerEl = document.getElementById('containers-list');
+            const emptyEl = document.getElementById('empty-state');
+
+            if (list.length === 0) {
+                containerEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            emptyEl.classList.add('hidden');
+
+            containerEl.innerHTML = list.map(pod => {
+                const cveRows = pod.cves.map(c => `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 p-2.5 rounded-lg bg-[#0b0f19] border border-[#1f2937]">
+                        <div>
+                            <span class="mono text-xs font-semibold text-red-400">${c.id}</span>
+                            <span class="text-xs text-slate-400 ml-2">(${c.pkg})</span>
+                            <p class="text-xs text-slate-300 mt-0.5">${c.desc}</p>
+                        </div>
+                        <span class="mono text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 self-start sm:self-center">CVSS ${c.cvss}</span>
+                    </div>
+                `).join('');
+
+                const cweBadges = pod.cwes.map(w => `
+                    <span class="mono text-[11px] px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">${w}</span>
+                `).join('');
+
+                return `
+                <article class="bg-[#111827] border border-[#1f2937] hover:border-slate-700 rounded-xl transition shadow-sm overflow-hidden">
+                    <!-- Cabecera clicable del contenedor -->
+                    <button onclick="togglePodAccordion('${pod.id}')" class="w-full p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-left hover:bg-slate-800/30 transition focus:outline-none">
+                        <div class="flex items-start sm:items-center gap-3.5">
+                            <!-- Icono de Contenedor -->
+                            <div class="w-10 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center text-[#38bdf8] shrink-0 mt-0.5 sm:mt-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                                </svg>
+                            </div>
+
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="mono text-sm sm:text-base font-bold text-white">${pod.name}</h2>
+                                    <span class="mono text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">ns: ${pod.namespace}</span>
+                                    <span class="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${pod.status}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-400 mt-1">${pod.summary}</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between md:justify-end gap-3 pl-13 md:pl-0">
+                            <span class="hidden sm:inline-block mono text-[11px] px-2.5 py-1 rounded bg-sky-500/10 text-[#38bdf8] border border-sky-500/20">
+                                ${pod.usageType}
+                            </span>
+                            ${getSeverityBadge(pod.severity, pod.score)}
+                            <svg id="chevron-${pod.id}" class="chevron w-5 h-5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </div>
+                    </button>
+
+                    <!-- Desplegable interno con detalles técnicos -->
+                    <div id="accordion-${pod.id}" class="accordion-content">
+                        <div class="accordion-inner border-t border-[#1f2937] bg-[#0b0f19]/60">
+                            <div class="p-4 sm:p-5 space-y-5">
+
+                                <!-- Imagen del contenedor -->
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#111827] px-3.5 py-2.5 rounded-lg border border-[#1f2937]">
+                                    <span class="text-slate-400">Imagen OCI: <span class="mono text-slate-200 break-all">${pod.image}</span></span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="text-slate-400">Weaknesses:</span>
+                                        ${cweBadges}
+                                    </div>
+                                </div>
+
+                                <!-- Grid de 3 bloques técnicos -->
+                                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+                                    <!-- Bloque 1: Vulnerabilities & Weaknesses -->
+                                    <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-4 space-y-3">
+                                        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-400">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                            Vulnerabilidades (CVEs)
+                                        </div>
+                                        <div class="space-y-2">
+                                            ${cveRows}
+                                        </div>
+                                    </div>
+
+                                    <!-- Bloque 2: AWS Identity Usage & IAM -->
+                                    <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-4 space-y-3">
+                                        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#38bdf8]">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                                            Uso AWS IAM &amp; Alcance
+                                        </div>
+                                        <div class="space-y-2 text-xs">
+                                            <div class="p-2.5 rounded-lg bg-[#0b0f19] border border-[#1f2937]">
+                                                <div class="text-slate-400 text-[11px]">Mecanismo / ServiceAccount</div>
+                                                <div class="text-slate-200 font-medium mt-0.5">${pod.awsIdentity.mechanism}</div>
+                                                <div class="mono text-[11px] text-[#38bdf8] mt-0.5">${pod.awsIdentity.serviceAccount}</div>
+                                            </div>
+                                            <div class="p-2.5 rounded-lg bg-[#0b0f19] border border-[#1f2937]">
+                                                <div class="text-slate-400 text-[11px]">Rol IAM Asociado</div>
+                                                <div class="mono text-[11px] text-amber-300 break-all mt-0.5">${pod.awsIdentity.iamRole}</div>
+                                            </div>
+                                            <div class="p-2.5 rounded-lg bg-[#0b0f19] border border-[#1f2937]">
+                                                <div class="text-slate-400 text-[11px]">Activo Crítico Expuesto</div>
+                                                <div class="mono text-[11px] text-rose-400 break-all mt-0.5">${pod.awsIdentity.targetAsset}</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Bloque 3: Configuration (NetworkPolicies & RBAC) -->
+                                    <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-4 space-y-3">
+                                        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                                            Configuración &amp; Controles
+                                        </div>
+                                        <div class="space-y-2 text-xs">
+                                            <div class="p-2.5 rounded-lg bg-[#0b0f19] border border-[#1f2937]">
+                                                <div class="text-slate-400 text-[11px]">NetworkPolicies</div>
+                                                <div class="text-slate-200 mt-0.5">${pod.configuration.networkPolicy}</div>
+                                            </div>
+                                            <div class="p-2.5 rounded-lg bg-[#0b0f19] border border-[#1f2937]">
+                                                <div class="text-slate-400 text-[11px]">RBAC &amp; Tokens</div>
+                                                <div class="text-slate-200 mt-0.5">${pod.configuration.rbac}</div>
+                                            </div>
+                                            <div class="p-2.5 rounded-lg bg-[#0b0f19] border border-[#1f2937]">
+                                                <div class="text-slate-400 text-[11px]">SecurityContext</div>
+                                                <div class="mono text-[11px] text-slate-300 mt-0.5">${pod.configuration.securityContext}</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                </div>
+
+                                <!-- Barra inferior de acción rápida hacia el Grafo -->
+                                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#1f2937]">
+                                    <div class="text-xs text-slate-400">
+                                        Permisos IAM efectivos: <span class="mono text-slate-200">${pod.awsIdentity.permissions.join(', ')}</span>
+                                    </div>
+                                    <button onclick="openGraphModal('${pod.id}')"
+                                        class="px-4 py-2 rounded-lg bg-[#38bdf8] hover:bg-sky-300 text-slate-950 font-semibold text-xs transition flex items-center gap-2 shadow-lg shadow-sky-500/10">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                        </svg>
+                                        Ver Grafo de Ataque
+                                    </button>
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+                </article>
+                `;
+            }).join('');
+        }
+
+        function togglePodAccordion(podId) {
+            const content = document.getElementById(`accordion-${podId}`);
+            const chevron = document.getElementById(`chevron-${podId}`);
+            content.classList.toggle('open');
+            chevron.classList.toggle('rotated');
+        }
+
+        // =========================================================================
+        // 3. FILTRADO DESDE EL SIDEBAR Y BÚSQUEDA
+        // =========================================================================
+        function applyFilters() {
+            const checkboxes = Array.from(document.querySelectorAll('.filter-cb:checked'));
+            const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
+            const clearBtn = document.getElementById('clear-filters-btn');
+
+            if (checkboxes.length > 0 || searchQuery !== '') {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            // Agrupar filtros seleccionados por categoría
+            const activeFilters = {
+                severity: [],
+                cwe: [],
+                usage: [],
+                config: []
+            };
+
+            checkboxes.forEach(cb => {
+                const cat = cb.getAttribute('data-category');
+                activeFilters[cat].push(cb.value);
+            });
+
+            const filtered = containersData.filter(pod => {
+                // Filtro de texto
+                if (searchQuery) {
+                    const matchText =
+                        pod.name.toLowerCase().includes(searchQuery) ||
+                        pod.namespace.toLowerCase().includes(searchQuery) ||
+                        pod.summary.toLowerCase().includes(searchQuery) ||
+                        pod.cves.some(c => c.id.toLowerCase().includes(searchQuery));
+                    if (!matchText) return false;
+                }
+
+                // Filtro Vulnerabilities (Severity)
+                if (activeFilters.severity.length > 0 && !activeFilters.severity.includes(pod.severity)) {
+                    return false;
+                }
+
+                // Filtro Weaknesses (CWE)
+                if (activeFilters.cwe.length > 0 && !pod.cwes.some(w => activeFilters.cwe.includes(w))) {
+                    return false;
+                }
+
+                // Filtro Usage (IRSA, Pod Identity, IMDS)
+                if (activeFilters.usage.length > 0 && !activeFilters.usage.includes(pod.usageType)) {
+                    return false;
+                }
+
+                // Filtro Configuration
+                if (activeFilters.config.length > 0 && !pod.configTags.some(t => activeFilters.config.includes(t))) {
+                    return false;
+                }
+
+                return true;
+            });
+
+            renderContainers(filtered);
+        }
+
+        function clearAllFilters() {
+            document.querySelectorAll('.filter-cb').forEach(cb => cb.checked = false);
+            document.getElementById('search-input').value = '';
+            applyFilters();
+        }
+
+        // =========================================================================
+        // 4. PREVISUALIZACIÓN DEL GRAFO DE ATAQUE (CYTOSCAPE.JS)
+        // =========================================================================
+        let cyInstance = null;
+
+        function openGraphModal(podId) {
+            const pod = containersData.find(p => p.id === podId);
+            if (!pod) return;
+
+            document.getElementById('modal-graph-title').textContent = `Grafo de Ataque: ${pod.name}`;
+            document.getElementById('modal-graph-subtitle').textContent = `${pod.awsIdentity.mechanism} -> ${pod.awsIdentity.targetAsset}`;
+
+            const modal = document.getElementById('graph-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            if (cyInstance) {
+                cyInstance.destroy();
+            }
+
+            cyInstance = cytoscape({
+                container: document.getElementById('graph-canvas'),
+                elements: [
+                    ...pod.graph.nodes,
+                    ...pod.graph.edges
+                ],
+                style: [
+                    {
+                        selector: 'node',
+                        style: {
+                            'label': 'data(label)',
+                            'color': '#f8fafc',
+                            'font-family': 'Inter, sans-serif',
+                            'font-size': '11px',
+                            'font-weight': '600',
+                            'text-valign': 'bottom',
+                            'text-margin-y': 8,
+                            'text-wrap': 'wrap',
+                            'text-background-color': '#0f172a',
+                            'text-background-opacity': 0.9,
+                            'text-background-padding': '4px',
+                            'width': 46,
+                            'height': 46,
+                            'border-width': 2
+                        }
+                    },
+                    {
+                        selector: 'node[type = "vuln"]',
+                        style: { 'shape': 'diamond', 'background-color': '#ef4444', 'border-color': '#fca5a5' }
+                    },
+                    {
+                        selector: 'node[type = "pod"], node[type = "k8s"]',
+                        style: { 'shape': 'ellipse', 'background-color': '#0284c7', 'border-color': '#7dd3fc' }
+                    },
+                    {
+                        selector: 'node[type = "iam"]',
+                        style: { 'shape': 'round-rectangle', 'background-color': '#d97706', 'border-color': '#fcd34d' }
+                    },
+                    {
+                        selector: 'node[type = "target"]',
+                        style: { 'shape': 'hexagon', 'background-color': '#be123c', 'border-color': '#fda4af', 'width': 54, 'height': 54 }
+                    },
+                    {
+                        selector: 'node[type = "safe"]',
+                        style: { 'shape': 'octagon', 'background-color': '#10b981', 'border-color': '#6ee7b7' }
+                    },
+                    {
+                        selector: 'edge',
+                        style: {
+                            'label': 'data(label)',
+                            'font-family': 'JetBrains Mono, monospace',
+                            'font-size': '10px',
+                            'color': '#cbd5e1',
+                            'text-rotation': 'autorotate',
+                            'text-margin-y': -10,
+                            'width': 3,
+                            'line-color': pod.severity === 'LOW' ? '#10b981' : '#ef4444',
+                            'target-arrow-color': pod.severity === 'LOW' ? '#10b981' : '#ef4444',
+                            'target-arrow-shape': 'triangle',
+                            'curve-style': 'bezier'
+                        }
+                    }
+                ],
+                layout: {
+                    name: 'dagre',
+                    rankDir: 'LR',
+                    nodeSep: 60,
+                    rankSep: 100,
+                    padding: 40
+                }
+            });
+        }
+
+        function closeGraphModal() {
+            const modal = document.getElementById('graph-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // Inicialización al cargar
+        window.onload = function() {
+            renderContainers(containersData);
+            // Abrir por defecto el primer contenedor para mostrar la estructura desplegada
+            togglePodAccordion('pod-1');
+        };
+    </script>
+</body>
+</html>
