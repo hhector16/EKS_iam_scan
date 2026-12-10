@@ -1,0 +1,48 @@
+Install Trivy operator with helm
+
+helm repo add aqua https://aquasecurity.github.io/helm-charts/
+helm repo update
+
+helm upgrade --install trivy-operator aqua/trivy-operator \
+  --namespace trivy-system \
+  --create-namespace \
+  --set operator.webhookBroadcastURL="http://alert-receiver.security-lab.svc.cluster.local/webhook"
+
+kubectl apply -f trivy-operator.yaml
+kubectl set env deployment/trivy-operator -n trivy-system \
+  OPERATOR_WEBHOOK_BROADCAST_URL="http://alert-receiver.security-lab.svc.cluster.local/webhook"
+
+vuln image
+
+kubectl run vuln-test --image=nginx:1.16 -n default  
+
+eks pod identity
+
+aws eks list-pod-identity-associations \
+  --cluster-name <CLUSTER_NAME> \
+  --region <REGION>
+
+aws eks list-pod-identity-associations \
+  --cluster-name <CLUSTER_NAME> \
+  --region <REGION> \
+  --query 'associations[*].[associationId,namespace,serviceAccount]' \
+  --output table
+
+
+Types of attacks which would`ve impact
+
+1. Remote Code Execution (RCE) / Command Injection: If commands can be executed inside the Pod, it may be possible to access environment credentials/tokens (AWS_ROLE_ARN / AWS_WEB_IDENTITY_TOKEN_FILE in IRSA, the Pod Identity Agent endpoint, or 169.254.169.254 in IMDS), or directly interact with AWS and Kubernetes APIs.
+
+2. Path Traversal / Arbitrary File Read (LFI): Allows sensitive files within the container to be read (such as tokens projected onto the filesystem, configuration files, or mounted secrets), enabling an attacker to pivot to the Pod's identity.
+
+3. SSRF (Server-Side Request Forgery): Enables access to internal endpoints, network services, or metadata services (depending on network policies and IMDSv1/IMDSv2 configuration and hop limit) from the application.
+
+4. Privilege Escalation within the Pod / Node: Exploits vulnerabilities or misconfigurations (runAsRoot, allowPrivilegeEscalation, excessive RBAC permissions) to gain greater control over the container or cluster.
+
+5. Identity Compromise via IRSA: A vulnerability in the Pod allows an attacker to leverage the OIDC token and the [eks.amazonaws.com/role-arn](https://eks.amazonaws.com/role-arn) annotation on the ServiceAccount to assume the associated IAM role and gain access to AWS resources.
+
+6. Identity Compromise via EKS Pod Identity: A vulnerability allows an attacker to leverage temporary credentials provided by the Pod Identity Agent to the associated EKS ServiceAccount, escalating privileges to the IAM role.
+
+7. Identity Compromise via IMDS (EC2 Node Role): If the Pod can reach 169.254.169.254 (through RCE or SSRF with IMDSv1 / HopLimit >= 2 and no network-level blocking), the attack graph expands to include the EC2 node's IAM role and the affected resources/nodes.
+
+8. Cloud-to-Cluster Pivot (and Back to AWS): If the compromised IAM role has permissions over EKS, EC2, IAM, S3, RDS, KMS, or Secrets Manager, the attack graph expands to include those AWS services and potentially enables further compromise of the cluster.
